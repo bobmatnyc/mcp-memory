@@ -1,0 +1,92 @@
+# Fly.io Configuration for Memory Service API
+# Multi-tenant memory management service
+
+app = "mcp-memory-api"
+primary_region = "iad"  # US East (Virginia) - closest to your Turso DB
+kill_signal = "SIGINT"
+kill_timeout = "5s"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  # Application configuration
+  API_PORT = "8000"
+  API_HOST = "0.0.0.0"
+  LOG_LEVEL = "info"
+
+  # CORS configuration
+  CORS_ORIGINS = "*"  # Restrict in production
+
+  # Python optimizations
+  PYTHONUNBUFFERED = "1"
+
+[experimental]
+  auto_rollback = true
+
+[[services]]
+  protocol = "tcp"
+  internal_port = 8000
+  processes = ["app"]
+
+  # Auto-stop configuration (save costs)
+  auto_stop_machines = true
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[services.ports]]
+    port = 80
+    handlers = ["http"]
+    force_https = true
+
+  [[services.ports]]
+    port = 443
+    handlers = ["tls", "http"]
+
+  [services.concurrency]
+    type = "connections"
+    hard_limit = 1000
+    soft_limit = 800
+
+  [[services.tcp_checks]]
+    grace_period = "10s"
+    interval = "15s"
+    restart_limit = 3
+    timeout = "2s"
+
+  [[services.http_checks]]
+    interval = "30s"
+    grace_period = "10s"
+    method = "get"
+    path = "/health"
+    protocol = "http"
+    restart_limit = 3
+    timeout = "5s"
+
+# VM configuration - start small and scale
+[[vm]]
+  cpu_kind = "shared"
+  cpus = 1
+  memory_mb = 256  # Minimal for Python app
+
+# Auto-scaling configuration
+[[services.autoscaling]]
+  min_machines_running = 1
+  max_machines_running = 5
+
+  # CPU-based scaling
+  [[services.autoscaling.metrics]]
+    type = "cpu"
+    threshold = 80
+    window = "30s"
+
+  # Memory-based scaling
+  [[services.autoscaling.metrics]]
+    type = "memory"
+    threshold = 90
+    window = "30s"
+
+# Required secrets (set via fly secrets set)
+# fly secrets set DATABASE_URL="libsql://..."
+# fly secrets set DATABASE_AUTH_TOKEN="eyJ..."
+# fly secrets set JWT_SECRET_KEY="your-secret-key"
